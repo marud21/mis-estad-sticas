@@ -21,6 +21,7 @@
                         <td>{{ optional($torneo->fecha_fin)->format('d/m/Y') ?? '-' }}</td>
                         <td>{{ $torneo->equipos_count }}</td>
                         <td class="actions">
+                            <a class="btn btn-sm" href="{{ route('torneos.llaves.index', $torneo) }}">Cuadro</a>
                             <a class="btn btn-sm btn-secondary" href="{{ route('torneos.edit', $torneo) }}">Editar</a>
                             <form action="{{ route('torneos.destroy', $torneo) }}" method="POST" onsubmit="return confirm('¿Eliminar este torneo?');">
                                 @csrf

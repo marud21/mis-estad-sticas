@@ -198,6 +198,34 @@
                 Marcador: <span id="marcador">0 - 0</span>
             </div>
 
+            @if ($partido->es_eliminatoria)
+                {{-- En una eliminatoria alguien tiene que pasar. El bloque
+                     aparece solo cuando el marcador que se va armando queda
+                     empatado, para no pedir penaltis en una llave que ya
+                     tiene ganador. --}}
+                <div class="penales" id="bloque-penales" hidden>
+                    <label>&#9917; Definicion por penaltis</label>
+                    <p class="penales-nota">
+                        Esta es una <strong>{{ $partido->fase_etiqueta }}</strong> y la llave va empatada:
+                        carga los penaltis para saber que equipo pasa.
+                    </p>
+                    <div class="penales-marcador">
+                        <input type="number" name="penales_local" min="0" max="99"
+                               value="{{ old('penales_local', $partido->penales_local) }}"
+                               aria-label="Penaltis de {{ $partido->equipoLocal->nombre ?? 'local' }}">
+                        <span>-</span>
+                        <input type="number" name="penales_visitante" min="0" max="99"
+                               value="{{ old('penales_visitante', $partido->penales_visitante) }}"
+                               aria-label="Penaltis de {{ $partido->equipoVisitante->nombre ?? 'visitante' }}">
+                    </div>
+                    <p class="penales-nota">
+                        Izquierda: {{ $partido->equipoLocal->nombre ?? 'local' }} &middot;
+                        derecha: {{ $partido->equipoVisitante->nombre ?? 'visitante' }}.
+                        No pueden quedar empatados.
+                    </p>
+                </div>
+            @endif
+
             {{-- La figura del partido. Es opcional: si se deja sin elegir,
                  el partido simplemente no aporta nadie a la jornada. --}}
             <div class="figura">
@@ -330,6 +358,23 @@
             color: var(--marca-oscura);
         }
         .marcador-resumen #marcador { font-size: 20px; }
+
+        .penales {
+            margin-top: 12px;
+            padding: 14px 16px;
+            background: #fffaf0;
+            border: 1px solid var(--gris-borde);
+            border-left: 3px solid var(--naranja);
+            border-radius: 6px;
+        }
+        /* Hace falta aparte: el padding de la regla de arriba le gana al
+           [hidden] del navegador y el bloque no se esconderia nunca. */
+        .penales[hidden] { display: none; }
+        .penales label { display: block; font-weight: 600; margin-bottom: 6px; }
+        .penales-marcador { display: flex; align-items: center; gap: 8px; }
+        .penales-marcador input { width: 80px; text-align: center; margin-bottom: 0; }
+        .penales-marcador span { font-weight: 700; color: var(--marca-oscura); }
+        .penales-nota { margin: 6px 0 0; font-size: 12px; color: #666; }
     </style>
     <script>
         /**
@@ -355,6 +400,16 @@
             });
 
             document.getElementById('marcador').textContent = local + ' - ' + visitante;
+
+            /*
+             * Los penaltis solo se piden si la llave va empatada. El
+             * bloque aparece y desaparece mientras se cargan los goles,
+             * para que no quede pidiendo algo que ya no hace falta.
+             */
+            const penales = document.getElementById('bloque-penales');
+            if (penales) {
+                penales.hidden = local !== visitante;
+            }
         }
 
         document.querySelectorAll('.celda-cantidad').forEach(function (campo) {

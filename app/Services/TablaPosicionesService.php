@@ -24,7 +24,14 @@ class TablaPosicionesService
      */
     public function calcular(Torneo $torneo): Collection
     {
+        /*
+         * Solo el todos contra todos. En una eliminatoria no se reparten
+         * puntos —se pasa o se queda—, asi que contarla aqui le sumaria
+         * tres puntos a un equipo en una tabla que ya estaba cerrada y
+         * cambiaria las posiciones con las que se armaron las llaves.
+         */
         $partidos = Partido::where('torneo_id', $torneo->id)
+            ->deGrupos()
             ->computables()
             ->get(['equipo_local_id', 'equipo_visitante_id', 'goles_local', 'goles_visitante']);
 

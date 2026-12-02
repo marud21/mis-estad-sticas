@@ -7,6 +7,7 @@ use App\Http\Requests\PartidoRequest;
 use App\Http\Requests\RegistroPartidoRequest;
 use App\Models\AjustePuntos;
 use App\Models\Equipo;
+use App\Models\Llave;
 use App\Models\Partido;
 use App\Models\Socio;
 use App\Models\Torneo;
@@ -51,10 +52,26 @@ class PartidoController extends Controller
         $torneos = Torneo::orderBy('nombre')->get();
         $torneo = $torneos->firstWhere('id', $request->integer('torneo_id')) ?? $torneos->first();
 
+        /*
+         * Si se llega desde el cuadro, el partido nace con su cruce
+         * puesto: el torneo, la fase y los dos equipos ya estan
+         * decididos ahi y volver a elegirlos seria una forma de
+         * equivocarse. Solo queda ponerle fecha, cancha y arbitro.
+         */
+        $llave = null;
+        if ($request->filled('llave_id')) {
+            $llave = Llave::with(['equipoA', 'equipoB'])->find($request->integer('llave_id'));
+
+            if ($llave && $torneo && $llave->torneo_id !== $torneo->id) {
+                $llave = null;
+            }
+        }
+
         return view('partidos.create', [
             'torneos' => $torneos,
             'torneo' => $torneo,
             'equipos' => $this->equiposDe($torneo),
+            'llave' => $llave,
         ]);
     }
 
@@ -139,6 +156,7 @@ class PartidoController extends Controller
             $incidencias,
             $request->filled('jugador_partido_id') ? (int) $request->input('jugador_partido_id') : null,
             $request->datosDeJugadores(),
+            $request->penales(),
         );
 
         $aviso = "Resultado registrado: {$partido->fresh()->marcador}. Las tarjetas se cargaron a los socios.";
@@ -192,8 +210,11 @@ class PartidoController extends Controller
 
         $tabla = $torneo ? $this->posiciones->calcular($torneo) : collect();
 
+        // Solo los de grupos, que son los que de verdad forman la tabla.
+        // Contandolos todos, el pie decia "32 partidos" cuando la tabla
+        // estaba hecha con 28 y los otros 4 eran de cuartos.
         $partidosJugados = $torneo
-            ? Partido::where('torneo_id', $torneo->id)->computables()->count()
+            ? Partido::where('torneo_id', $torneo->id)->deGrupos()->computables()->count()
             : 0;
 
         $ajustes = $torneo

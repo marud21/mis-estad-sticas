@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\EnviarAvisoPush;
 use App\Models\Cargo;
 use App\Models\IncidenciaPartido;
+use App\Models\Llave;
 use App\Models\Partido;
 use App\Models\Socio;
 use App\Models\TipoCargo;
@@ -22,7 +23,10 @@ class RegistroPartidoService
      */
     public int $sociosActualizados = 0;
 
-    public function __construct(private readonly SocioService $socios) {}
+    public function __construct(
+        private readonly SocioService $socios,
+        private readonly LlaveService $llaves,
+    ) {}
 
     /**
      * Guarda lo que paso en el partido: goles y tarjetas por jugador.
@@ -43,11 +47,11 @@ class RegistroPartidoService
      *         socio. Va dentro de la misma transaccion a proposito: si el
      *         registro del partido falla, estos cambios tampoco quedan.
      */
-    public function registrar(Partido $partido, array $incidencias, ?int $jugadorPartidoId = null, array $datosDeJugadores = []): Partido
+    public function registrar(Partido $partido, array $incidencias, ?int $jugadorPartidoId = null, array $datosDeJugadores = [], ?array $penales = null): Partido
     {
         $this->sociosActualizados = 0;
 
-        $guardado = DB::transaction(function () use ($partido, $incidencias, $jugadorPartidoId, $datosDeJugadores) {
+        $guardado = DB::transaction(function () use ($partido, $incidencias, $jugadorPartidoId, $datosDeJugadores, $penales) {
             $this->limpiarRegistroAnterior($partido);
 
             $tiposCargo = $this->tiposDeCargoDeTarjetas();
@@ -88,7 +92,18 @@ class RegistroPartidoService
                 // Si antes estaba marcado como walkover y ahora se carga
                 // un resultado normal, deja de serlo.
                 'equipo_ausente_id' => null,
+                /*
+                 * Se escriben siempre, tambien cuando vienen vacios. Si
+                 * solo se escribieran al haberlos, una llave que antes se
+                 * definio por penaltis y ahora se corrige a un marcador
+                 * con ganador se quedaria con los penaltis viejos y
+                 * diciendo que paso el otro equipo.
+                 */
+                'penales_local' => $penales[0] ?? null,
+                'penales_visitante' => $penales[1] ?? null,
             ]);
+
+            $this->avanzarEnElCuadro($partido);
 
             return $partido;
         });
@@ -142,6 +157,29 @@ class RegistroPartidoService
      * si no se jugo, nadie pudo haber hecho un gol ni recibido una
      * tarjeta.
      */
+
+    /**
+     * Si el partido es de un cuadro, lleva al que paso a la ronda
+     * siguiente. Va despues de guardar el resultado y dentro de la misma
+     * transaccion: si el registro se deshace, el avance tambien.
+     *
+     * Se hace siempre, no solo cuando hay ganador: al corregir un
+     * resultado, el equipo que habia pasado por error tiene que salir de
+     * la ronda siguiente, y de eso se encarga propagar().
+     */
+    private function avanzarEnElCuadro(Partido $partido): void
+    {
+        if ($partido->llave_id === null) {
+            return;
+        }
+
+        $llave = Llave::find($partido->llave_id);
+
+        if ($llave) {
+            $this->llaves->propagar($llave);
+        }
+    }
+
     /**
      * Los socios que de verdad pueden aparecer en la planilla de este
      * partido: los de los dos equipos, en los estados que entran en
@@ -173,9 +211,15 @@ class RegistroPartidoService
                 'goles_visitante' => $golesVisitante,
                 'estado' => Partido::ESTADO_JUGADO,
                 'equipo_ausente_id' => $equipoAusenteId,
-                // Nadie jugo, asi que no puede haber figura del partido.
+                // Nadie jugo, asi que no puede haber figura del partido
+                // ni definicion por penaltis.
                 'jugador_partido_id' => null,
+                'penales_local' => null,
+                'penales_visitante' => null,
             ]);
+
+            // Un walkover en una eliminatoria tambien decide quien pasa.
+            $this->avanzarEnElCuadro($partido);
 
             return $partido;
         });
@@ -265,20 +309,10 @@ class RegistroPartidoService
      */
     private function marcadorSegunGoles(Partido $conIncidencias, Partido $partido): array
     {
-        $golesLocal = 0;
-        $golesVisitante = 0;
-
-        foreach ($conIncidencias->incidencias as $incidencia) {
-            $esDelLocal = $incidencia->equipo_id === $partido->equipo_local_id;
-
-            if ($incidencia->tipo === IncidenciaPartido::TIPO_GOL) {
-                $esDelLocal ? $golesLocal++ : $golesVisitante++;
-            } elseif ($incidencia->tipo === IncidenciaPartido::TIPO_AUTOGOL) {
-                $esDelLocal ? $golesVisitante++ : $golesLocal++;
-            }
-        }
-
-        return [$golesLocal, $golesVisitante];
+        return IncidenciaPartido::marcadorDe(
+            $conIncidencias->incidencias,
+            (int) $partido->equipo_local_id,
+        );
     }
 
     /** @return Collection<string, TipoCargo> indexada por nombre */

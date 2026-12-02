@@ -14,6 +14,7 @@ use App\Http\Controllers\ConsultaPublicaController;
 use App\Http\Controllers\EquipoController;
 use App\Http\Controllers\EstadisticasPublicasController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\LlaveController;
 use App\Http\Controllers\NotificacionPushController;
 use App\Http\Controllers\NoticiaController;
 use App\Http\Controllers\NoticiaPublicaController;
@@ -121,6 +122,15 @@ Route::middleware(['auth', \App\Http\Middleware\VerificarPermisos::class])->grou
     Route::delete('noticias-admin/{noticia}/adjuntos/{adjunto}', [NoticiaController::class, 'eliminarAdjunto'])->name('noticias-admin.adjuntos.destroy');
 
     Route::resource('torneos', TorneoController::class);
+
+    /*
+     * El cuadro del mata x mata, que cuelga del torneo porque cada
+     * categoria es un torneo aparte y lleva su propio cuadro.
+     */
+    Route::get('torneos/{torneo}/llaves', [LlaveController::class, 'index'])->name('torneos.llaves.index');
+    Route::get('torneos/{torneo}/llaves/proponer', [LlaveController::class, 'proponer'])->name('torneos.llaves.proponer');
+    Route::post('torneos/{torneo}/llaves', [LlaveController::class, 'store'])->name('torneos.llaves.store');
+    Route::delete('torneos/{torneo}/llaves', [LlaveController::class, 'destroy'])->name('torneos.llaves.destroy');
 
     Route::get('posiciones', [PartidoController::class, 'posiciones'])->name('partidos.posiciones');
     Route::get('sanciones', [SancionController::class, 'index'])->name('sanciones.index');

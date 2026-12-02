@@ -59,4 +59,36 @@ class IncidenciaPartido extends Model
     {
         return self::TIPOS[$this->tipo] ?? $this->tipo;
     }
+
+    /**
+     * Arma el marcador a partir de una lista de incidencias: el autogol
+     * de un jugador suma para el equipo contrario.
+     *
+     * Recibe cualquier cosa recorrible cuyos elementos tengan equipo_id
+     * y tipo, para que sirva igual con las incidencias ya guardadas
+     * (modelos) y con las que vienen del formulario antes de guardarse
+     * (arreglos). La regla de los autogoles tiene que estar en un solo
+     * lugar: cuando estaba repetida, arreglarla en un sitio y olvidar el
+     * otro daba dos marcadores distintos para el mismo partido.
+     *
+     * @return array{0:int, 1:int}
+     */
+    public static function marcadorDe(iterable $incidencias, int $equipoLocalId): array
+    {
+        $local = 0;
+        $visitante = 0;
+
+        foreach ($incidencias as $incidencia) {
+            $tipo = data_get($incidencia, 'tipo');
+            $esDelLocal = (int) data_get($incidencia, 'equipo_id') === $equipoLocalId;
+
+            if ($tipo === self::TIPO_GOL) {
+                $esDelLocal ? $local++ : $visitante++;
+            } elseif ($tipo === self::TIPO_AUTOGOL) {
+                $esDelLocal ? $visitante++ : $local++;
+            }
+        }
+
+        return [$local, $visitante];
+    }
 }

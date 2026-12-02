@@ -43,6 +43,12 @@ class RegistroPartidoRequest extends FormRequest
 
             // Walkover: si se marca, hay que decir quien falto y con que
             // marcador queda, porque no hay goles de donde deducirlo.
+            // Definicion por penaltis. Que sean obligatorios depende del
+            // marcador que salga de los goles cargados, asi que esa parte
+            // se revisa en withValidator.
+            'penales_local' => ['nullable', 'integer', 'min:0', 'max:99'],
+            'penales_visitante' => ['nullable', 'integer', 'min:0', 'max:99'],
+
             'walkover' => ['sometimes', 'boolean'],
             'equipo_ausente_id' => ['required_if:walkover,1', 'nullable', 'integer', $this->unoDeLosDosEquipos()],
             'goles_local' => ['required_if:walkover,1', 'nullable', 'integer', 'min:0', 'max:99'],
@@ -53,6 +59,101 @@ class RegistroPartidoRequest extends FormRequest
     public function esWalkover(): bool
     {
         return $this->boolean('walkover');
+    }
+
+    /**
+     * El marcador que va a quedar, calculado con los goles cargados.
+     *
+     * Hace falta aqui, antes de guardar nada, para saber si la llave
+     * quedo empatada y hay que exigir los penaltis. Usa la misma regla
+     * que el servicio, que vive en el modelo de incidencias.
+     *
+     * @return array{0:int, 1:int}
+     */
+    public function marcadorPrevisto(): array
+    {
+        $partido = $this->route('partido');
+
+        return IncidenciaPartido::marcadorDe(
+            $this->incidencias(),
+            (int) ($partido?->equipo_local_id ?? 0),
+        );
+    }
+
+    /**
+     * Los penaltis, o null si no se cargaron.
+     *
+     * @return array{0:int, 1:int}|null
+     */
+    public function penales(): ?array
+    {
+        $local = $this->input('penales_local');
+        $visitante = $this->input('penales_visitante');
+
+        if ($local === null || $local === '' || $visitante === null || $visitante === '') {
+            return null;
+        }
+
+        return [(int) $local, (int) $visitante];
+    }
+
+    /**
+     * En una eliminatoria empatada hay que decir quien paso.
+     *
+     * No se revisa en las reglas normales porque depende del marcador,
+     * que no viene en el formulario: sale de contar los goles cargados.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $partido = $this->route('partido');
+
+            // El walkover va por otro camino: nadie jugo, no hay penaltis.
+            if (! $partido || $this->esWalkover()) {
+                return;
+            }
+
+            $penales = $this->penales();
+
+            if (! $partido->es_eliminatoria) {
+                if ($penales !== null) {
+                    $validator->errors()->add(
+                        'penales_local',
+                        'Este partido es del todos contra todos: ahi un empate vale un punto para cada equipo y no se va a penaltis.',
+                    );
+                }
+
+                return;
+            }
+
+            [$local, $visitante] = $this->marcadorPrevisto();
+            $empatado = $local === $visitante;
+
+            if ($empatado && $penales === null) {
+                $validator->errors()->add(
+                    'penales_local',
+                    "La llave queda {$local}-{$visitante}: carga los penaltis para saber que equipo paso.",
+                );
+
+                return;
+            }
+
+            if ($penales !== null && ! $empatado) {
+                $validator->errors()->add(
+                    'penales_local',
+                    "La llave queda {$local}-{$visitante} y ya tiene ganador: solo se van a penaltis las que terminan empatadas.",
+                );
+
+                return;
+            }
+
+            if ($penales !== null && $penales[0] === $penales[1]) {
+                $validator->errors()->add(
+                    'penales_local',
+                    'Los penaltis no pueden quedar empatados: alguno de los dos equipos tiene que pasar.',
+                );
+            }
+        });
     }
 
     /** El ausente tiene que ser el local o el visitante de este partido. */

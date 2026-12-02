@@ -59,10 +59,20 @@
                         @forelse ($partidos as $partido)
                             <tr>
                                 <td style="white-space:nowrap;">{{ $partido->fecha_hora->format('d/m/Y H:i') }}</td>
-                                <td>{{ $partido->fase ?? '-' }}</td>
+                                <td style="white-space:nowrap;">
+                                    @if ($partido->es_eliminatoria)
+                                        <span class="badge badge-partido-aplazado">{{ $partido->fase_etiqueta }}</span>
+                                    @endif
+                                    {{ $partido->fase ?: ($partido->es_eliminatoria ? '' : '-') }}
+                                    @if ($partido->falta_definir)
+                                        {{-- Se jugo, quedo empatada y nadie cargo los penaltis:
+                                             sin eso no se sabe quien sigue en el cuadro. --}}
+                                        <br><small style="color:var(--rojo); font-weight:600;">falta definir quien paso</small>
+                                    @endif
+                                </td>
                                 <td>{{ $partido->equipoLocal->nombre ?? '-' }}</td>
                                 <td class="text-center" style="white-space:nowrap; font-weight:{{ $partido->tiene_resultado ? '700' : '400' }};">
-                                    {{ $partido->marcador }}
+                                    {{ $partido->marcador_con_penales }}
                                 </td>
                                 <td>{{ $partido->equipoVisitante->nombre ?? '-' }}</td>
                                 <td>{{ $partido->lugar ?? '-' }}</td>
