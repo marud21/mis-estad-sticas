@@ -609,4 +609,88 @@ class CuadroEliminatoriasTest extends TestCase
 
         return $salida;
     }
+
+    // ================= EL CUADRO ALINEADO PARA DIBUJARLO =================
+
+    public function test_alineado_acomoda_cada_ronda_segun_a_donde_va_su_ganador(): void
+    {
+        [$t] = $this->torneoConTabla(8);
+        $this->servicio()->crear($t, 8, $this->comoFormulario($this->servicio()->proponer($t, 8)));
+
+        $rondas = $this->servicio()->cuadroAlineado($t)['rondas'];
+
+        $this->assertSame(
+            [Partido::FASE_CUARTOS, Partido::FASE_SEMIFINAL, Partido::FASE_FINAL],
+            array_column($rondas, 'fase'),
+            'El tercer puesto no es una ronda del camino a la final.',
+        );
+
+        /*
+         * La semifinal 1 la juegan los ganadores de cuartos 1 y 4. Si
+         * cuartos saliera 1,2,3,4 las lineas se cruzarian; puestos
+         * 1,4,2,3 cada cruce queda pegado a los dos que lo alimentan.
+         */
+        $this->assertSame(
+            [1, 4, 2, 3],
+            array_map(fn ($l) => $l->orden, $rondas[0]['llaves']),
+            'Cuartos va en el orden del cuadro, no en orden numerico.',
+        );
+    }
+
+    public function test_alineado_dice_que_dos_cruces_se_juntan_en_uno(): void
+    {
+        [$t] = $this->torneoConTabla(8);
+        $this->servicio()->crear($t, 8, $this->comoFormulario($this->servicio()->proponer($t, 8)));
+
+        $rondas = $this->servicio()->cuadroAlineado($t)['rondas'];
+
+        $this->assertSame(2, $rondas[0]['une'], 'Dos cuartos alimentan cada semifinal.');
+        $this->assertSame(2, $rondas[1]['une'], 'Y dos semifinales la final.');
+        $this->assertSame(0, $rondas[2]['une'], 'La final no alimenta a nadie.');
+    }
+
+    public function test_alineado_con_seis_la_ronda_anterior_va_derecho(): void
+    {
+        [$t] = $this->torneoConTabla(8);
+        $this->servicio()->crear($t, 6, $this->comoFormulario($this->servicio()->proponer($t, 6)));
+
+        $rondas = $this->servicio()->cuadroAlineado($t)['rondas'];
+
+        /*
+         * Con seis, el 1 y el 2 esperan en semifinales: hay dos cuartos
+         * y dos semifinales, asi que cada cuartos va derecho al suyo y
+         * no se junta con nadie.
+         */
+        $this->assertSame(1, $rondas[0]['une'], 'Cada cuartos alimenta una sola semifinal.');
+        $this->assertSame(2, $rondas[1]['une'], 'Las semifinales si se juntan en la final.');
+
+        // Cuartos 2 alimenta la semifinal 1, asi que va arriba.
+        $this->assertSame(
+            [2, 1],
+            array_map(fn ($l) => $l->orden, $rondas[0]['llaves']),
+            'Cuartos 2 va primero porque es el que alimenta la semifinal 1.',
+        );
+    }
+
+    public function test_alineado_con_dos_es_solo_la_final(): void
+    {
+        [$t] = $this->torneoConTabla(8);
+        $this->servicio()->crear($t, 2, $this->comoFormulario($this->servicio()->proponer($t, 2)));
+
+        $alineado = $this->servicio()->cuadroAlineado($t);
+
+        $this->assertCount(1, $alineado['rondas']);
+        $this->assertSame(0, $alineado['rondas'][0]['une'], 'Sin rondas antes, no hay lineas que dibujar.');
+        $this->assertNull($alineado['tercerPuesto'], 'Con dos clasificados no hay tercer puesto.');
+    }
+
+    public function test_alineado_sin_cuadro_no_devuelve_rondas(): void
+    {
+        [$t] = $this->torneoConTabla(8);
+
+        $alineado = $this->servicio()->cuadroAlineado($t);
+
+        $this->assertSame([], $alineado['rondas']);
+        $this->assertNull($alineado['final']);
+    }
 }

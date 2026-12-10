@@ -186,14 +186,52 @@ class Llave extends Model
         return $this->tiene_los_dos && $this->esta_jugada && $this->ganador_id === null;
     }
 
-    /** El global en texto, para mostrarlo. */
+    /**
+     * Si el cruce ya tiene algun marcador que mostrar.
+     *
+     * Sin esto se pinta "0" en una llave que no se ha jugado, y eso
+     * parece un empate cuando lo que pasa es que todavia no hay nada.
+     */
+    public function getTieneMarcadorAttribute(): bool
+    {
+        return $this->tiene_los_dos
+            && $this->partidos->contains(fn (Partido $p) => $p->tiene_resultado);
+    }
+
+    /** Los goles de un lado ('a' o 'b'), o cadena vacia si no se ha jugado. */
+    public function golesDe(string $puesto): string
+    {
+        if (! $this->tiene_marcador) {
+            return '';
+        }
+
+        [$a, $b] = $this->global;
+
+        return (string) ($puesto === self::PUESTO_A ? $a : $b);
+    }
+
+    /**
+     * Si al cruce lo decidieron los penaltis y no los goles.
+     *
+     * La vista preguntaba esto buscando el texto "pen." dentro de la
+     * etiqueta del global. Funcionaba, pero ataba como se ve el cuadro
+     * a como esta redactada una cadena: cambiar la etiqueta apagaba la
+     * nota sin que nadie se diera cuenta.
+     */
+    public function getSeDefinioPorPenalesAttribute(): bool
+    {
+        if (! $this->tiene_marcador) {
+            return false;
+        }
+
+        [$a, $b] = $this->global;
+
+        return $a === $b && (bool) $this->partidos->last()?->hay_penales;
+    }
+
     public function getGlobalEtiquetaAttribute(): string
     {
-        // Mientras no se haya jugado nada no se muestra "0 - 0": eso
-        // parece un empate y lo que pasa es que todavia no hay marcador.
-        $conResultado = $this->partidos->first(fn (Partido $p) => $p->tiene_resultado);
-
-        if (! $this->tiene_los_dos || $conResultado === null) {
+        if (! $this->tiene_marcador) {
             return 'vs';
         }
 
@@ -201,7 +239,7 @@ class Llave extends Model
         $texto = "{$a} - {$b}";
 
         $ultimo = $this->partidos->last();
-        if ($a === $b && $ultimo?->hay_penales) {
+        if ($this->se_definio_por_penales) {
             $local = (int) $ultimo->equipo_local_id === (int) $this->equipo_a_id;
             $penA = $local ? $ultimo->penales_local : $ultimo->penales_visitante;
             $penB = $local ? $ultimo->penales_visitante : $ultimo->penales_local;

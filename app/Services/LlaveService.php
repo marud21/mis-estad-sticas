@@ -246,7 +246,123 @@ class LlaveService
             ->groupBy('fase_tipo');
     }
 
+    /**
+     * El cuadro listo para dibujarlo como cuadro y no como lista.
+     *
+     * Hace dos cosas que cuadro() a proposito no hace, porque son de
+     * como se ve y no de como esta guardado:
+     *
+     * 1. Ordena cada ronda segun a donde va su ganador. En el formato
+     *    de ocho, la semifinal 1 la juegan los ganadores de cuartos 1 y
+     *    4, no de cuartos 1 y 2; dibujados en orden numerico los hilos
+     *    se cruzarian. Acomodados asi, cada cruce queda pegado a los
+     *    dos que lo alimentan.
+     * 2. Dice cuantas llaves alimentan a cada cruce de la ronda
+     *    siguiente, que es lo que decide si entre dos columnas va una
+     *    linea recta o una que junta dos en una.
+     *
+     * @return array{rondas: list<array{fase:string, etiqueta:string, llaves: list<Llave>, une:int}>, tercerPuesto: ?Llave, final: ?Llave}
+     */
+    public function cuadroAlineado(Torneo $torneo): array
+    {
+        $cuadro = $this->cuadro($torneo);
+
+        /*
+         * El tercer puesto sale del camino a la final: no es una ronda
+         * mas, cuelga de las semifinales y se dibuja aparte.
+         */
+        $porFase = collect($cuadro->all())
+            ->except(Partido::FASE_TERCER_PUESTO)
+            ->map(fn ($llaves) => $llaves->values()->all())
+            ->all();
+
+        $fases = array_keys($porFase);
+
+        // Se acomoda de derecha a izquierda: cada ronda se ordena segun
+        // el orden que ya quedo fijo en la siguiente.
+        for ($i = count($fases) - 2; $i >= 0; $i--) {
+            $lugar = [];
+            foreach ($porFase[$fases[$i + 1]] as $puesto => $destino) {
+                $lugar[$destino->id] = $puesto;
+            }
+
+            usort(
+                $porFase[$fases[$i]],
+                fn (Llave $a, Llave $b) => $this->claveDeOrden($a, $lugar) <=> $this->claveDeOrden($b, $lugar),
+            );
+        }
+
+        $rondas = [];
+        foreach ($fases as $i => $fase) {
+            $siguiente = $fases[$i + 1] ?? null;
+
+            $rondas[] = [
+                'fase' => $fase,
+                'etiqueta' => Partido::FASES[$fase] ?? $fase,
+                'llaves' => $porFase[$fase],
+                'une' => $siguiente === null
+                    ? 0
+                    : $this->cuantasAlimentan($porFase[$fase], $porFase[$siguiente]),
+            ];
+        }
+
+        return [
+            'rondas' => $rondas,
+            'tercerPuesto' => $cuadro->get(Partido::FASE_TERCER_PUESTO)?->first(),
+            'final' => $cuadro->get(Partido::FASE_FINAL)?->first(),
+        ];
+    }
+
     // ---------- Por dentro ----------
+
+    /**
+     * Por donde va una llave al ordenar su ronda: primero el cruce al
+     * que alimenta, despues si entra arriba o abajo de el.
+     *
+     * Las que no alimentan a nadie se van al final en vez de romper el
+     * orden; eso solo puede pasar con un cuadro a medio enlazar.
+     *
+     * @param  array<int, int>  $lugar  id de la llave de destino => su puesto en la ronda siguiente
+     * @return array{0:int, 1:string, 2:int}
+     */
+    private function claveDeOrden(Llave $llave, array $lugar): array
+    {
+        return [
+            $lugar[$llave->ganador_va_a_id] ?? PHP_INT_MAX,
+            (string) $llave->ganador_va_a_puesto,
+            (int) $llave->orden,
+        ];
+    }
+
+    /**
+     * Cuantas llaves de una ronda alimentan a cada cruce de la
+     * siguiente: 2 cuando dos se juntan en uno, 1 cuando va derecho.
+     *
+     * Devuelve 0 si no todos reciben lo mismo. Ahi no hay una sola
+     * forma de dibujar las lineas, y una linea que no corresponde
+     * miente mas de lo que ayuda: mejor ninguna.
+     *
+     * @param  list<Llave>  $llaves
+     * @param  list<Llave>  $siguiente
+     */
+    private function cuantasAlimentan(array $llaves, array $siguiente): int
+    {
+        $cuenta = [];
+        foreach ($siguiente as $destino) {
+            $cuenta[$destino->id] = 0;
+        }
+
+        foreach ($llaves as $llave) {
+            if (array_key_exists((int) $llave->ganador_va_a_id, $cuenta)) {
+                $cuenta[(int) $llave->ganador_va_a_id]++;
+            }
+        }
+
+        $distintos = array_values(array_unique(array_values($cuenta)));
+
+        return count($distintos) === 1 && in_array($distintos[0], [1, 2], true) ? $distintos[0] : 0;
+    }
+
 
     private function colocar(?int $llaveId, ?string $puesto, ?int $equipoId): void
     {

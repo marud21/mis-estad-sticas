@@ -266,6 +266,9 @@
         </div>
 
         @if ($torneo)
+            {{-- El cuadro va antes de las estadisticas: cuando el torneo
+                 esta en el mata x mata, es lo que la gente entra a ver. --}}
+            @include('partials.cuadro-publico')
             @include('partials.estadisticas-torneo')
         @endif
 

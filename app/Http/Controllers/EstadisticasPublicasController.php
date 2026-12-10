@@ -7,6 +7,7 @@ use App\Models\Noticia;
 use App\Models\Torneo;
 use App\Services\CumpleanosService;
 use App\Services\EstadisticasTorneoService;
+use App\Services\LlaveService;
 use Illuminate\Http\Request;
 
 class EstadisticasPublicasController extends Controller
@@ -14,6 +15,7 @@ class EstadisticasPublicasController extends Controller
     public function __construct(
         private readonly EstadisticasTorneoService $estadisticas,
         private readonly CumpleanosService $cumpleanos,
+        private readonly LlaveService $llaves,
     ) {
     }
 
@@ -45,6 +47,7 @@ class EstadisticasPublicasController extends Controller
                 'cumpleaneros' => $cumpleaneros,
                 'carrusel' => $carrusel,
                 'noticiaDestacada' => $noticiaDestacada,
+                'cuadro' => ['rondas' => [], 'tercerPuesto' => null, 'final' => null],
                 'mejoresPorCategoria' => collect(),
                 'programacionPorCategoria' => collect(),
                 'posicionesPorCategoria' => collect(),
@@ -62,6 +65,9 @@ class EstadisticasPublicasController extends Controller
             'cumpleaneros' => $cumpleaneros,
             'carrusel' => $carrusel,
             'noticiaDestacada' => $noticiaDestacada,
+            // El cuadro del mata x mata. Viene vacio mientras el torneo
+            // siga en el todos contra todos, y entonces no se dibuja.
+            'cuadro' => $this->llaves->cuadroAlineado($torneo),
             'mejoresPorCategoria' => $this->estadisticas->mejoresPorCategoria($torneo),
             'programacionPorCategoria' => $this->estadisticas->programacionPorCategoria($torneo),
             'posicionesPorCategoria' => $this->estadisticas->posicionesPorCategoria($torneo),
