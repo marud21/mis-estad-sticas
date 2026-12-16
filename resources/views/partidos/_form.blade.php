@@ -14,7 +14,7 @@
     </div>
     <input type="hidden" name="llave_id" value="{{ $llave->id }}">
     <input type="hidden" name="torneo_id" value="{{ $llave->torneo_id }}">
-    <input type="hidden" name="fase_tipo" value="{{ $llave->fase_tipo }}">
+    <input type="hidden" name="fase_tipo" value="{{ $llave->fase_tipo }}" id="campo-fase">
     <input type="hidden" name="equipo_local_id" value="{{ $llave->equipo_a_id }}">
     <input type="hidden" name="equipo_visitante_id" value="{{ $llave->equipo_b_id }}">
 @endif
@@ -42,6 +42,11 @@
         <p style="font-size:12px; color:#666; margin-top:-10px;">
             Solo el <strong>todos contra todos</strong> cuenta para la tabla de posiciones.
             En las fases eliminatorias no se reparten puntos: se pasa o se queda.
+        </p>
+        <p id="aviso-cuadro" class="oculto" style="font-size:12px; color:var(--marca-oscura); margin-top:-6px;">
+            Al guardar, este partido entra solo al cuadro del torneo y se ve en la portada.
+            Si los dos equipos vienen de ganar una ronda anterior, el cuadro se cuelga de
+            esos cruces: manda lo que programes aqui, no la plantilla del formato.
         </p>
     </div>
     <div>
@@ -144,11 +149,28 @@
     // El marcador solo tiene sentido si el partido ya se jugo, y los
     // penaltis solo en una eliminatoria ya jugada.
     function alternarMarcador() {
-        const jugado = document.getElementById('campo-estado').value === '{{ \App\Models\Partido::ESTADO_JUGADO }}';
-        const eliminatoria = document.getElementById('campo-fase').value !== '{{ \App\Models\Partido::FASE_GRUPOS }}';
+        // Se leen con cuidado: al llegar desde el cuadro, la fase viene en un
+        // campo oculto y antes este script se caia buscando el desplegable,
+        // asi que el bloque de penaltis no llegaba a mostrarse nunca.
+        const campoEstado = document.getElementById('campo-estado');
+        const campoFase = document.getElementById('campo-fase');
+
+        if (!campoEstado || !campoFase) {
+            return;
+        }
+
+        const jugado = campoEstado.value === '{{ \App\Models\Partido::ESTADO_JUGADO }}';
+        const eliminatoria = campoFase.value !== '{{ \App\Models\Partido::FASE_GRUPOS }}';
 
         document.getElementById('bloque-marcador').classList.toggle('oculto', !jugado);
         document.getElementById('bloque-penales').classList.toggle('oculto', !(jugado && eliminatoria));
+
+        // Al elegir una fase final conviene decir que el partido entra
+        // solo al cuadro: antes habia que ir a armarlo aparte.
+        const avisoCuadro = document.getElementById('aviso-cuadro');
+        if (avisoCuadro) {
+            avisoCuadro.classList.toggle('oculto', !eliminatoria);
+        }
     }
     alternarMarcador();
 

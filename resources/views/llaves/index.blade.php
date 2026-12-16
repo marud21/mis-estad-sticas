@@ -18,6 +18,41 @@
             @endif
         </div>
 
+        @php($sueltos = $sueltos ?? collect())
+
+        @if ($sueltos->isNotEmpty())
+            {{-- Partidos de eliminatoria que existen pero no estan en el
+                 cuadro: se juegan, tienen resultado, y aun asi la vista
+                 publica no los muestra porque el cuadro se dibuja desde
+                 los cruces. --}}
+            <div class="alert alert-error" style="margin-bottom:16px;">
+                <strong>Hay {{ $sueltos->count() }} partido(s) de eliminatoria fuera del cuadro.</strong>
+                Estan programados, pero no salen en la vista publica porque todavia no
+                tienen cruce.
+                <ul style="margin:8px 0 10px 18px; font-size:13px;">
+                    @foreach ($sueltos as $suelto)
+                        <li>
+                            {{ \App\Models\Partido::FASES[$suelto->fase_tipo] ?? $suelto->fase_tipo }}:
+                            {{ $suelto->equipoLocal->nombre ?? '-' }}
+                            <strong>{{ $suelto->marcador_con_penales }}</strong>
+                            {{ $suelto->equipoVisitante->nombre ?? '-' }}
+                            <span style="color:#666;">({{ $suelto->fecha_hora->format('d/m/Y') }})</span>
+                        </li>
+                    @endforeach
+                </ul>
+                <form action="{{ route('torneos.llaves.reconstruir', $torneo) }}" method="POST"
+                      onsubmit="return confirm('Se van a meter estos partidos al cuadro, respetando quien se enfrento de verdad. No se borra ningun partido ni ningun resultado. Continuar?');">
+                    @csrf
+                    <button class="btn btn-sm" type="submit">Meterlos al cuadro</button>
+                </form>
+                <p style="font-size:12px; color:#666; margin:8px 0 0;">
+                    No se borra ningun partido ni ningun resultado: solo se crean o se
+                    completan los cruces que faltan, y cada cruce queda colgado de los
+                    equipos que de verdad se enfrentaron.
+                </p>
+            </div>
+        @endif
+
         @if ($cuadro->isEmpty())
             <p style="color:#666; font-size:14px;">
                 Este torneo todavia no tiene cuadro. Cuando termine el todos contra todos,

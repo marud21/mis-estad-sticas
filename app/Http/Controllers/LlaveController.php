@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Partido;
 use App\Models\Torneo;
 use App\Services\LlaveService;
 use Illuminate\Http\Request;
@@ -25,7 +26,56 @@ class LlaveController extends Controller
             'cuadro' => $this->llaves->cuadro($torneo),
             'formatos' => $this->llaves->formatosPosibles($torneo),
             'clasificados' => $this->llaves->clasificados($torneo),
+            'sueltos' => $this->sueltos($torneo),
         ]);
+    }
+
+    /**
+     * Mete en el cuadro los partidos de eliminatoria que quedaron
+     * sueltos.
+     *
+     * Hace falta para los torneos de antes, donde programar una fase
+     * final desde Partidos no creaba el cruce y el partido quedaba sin
+     * aparecer en la vista publica. No se hace solo al abrir la
+     * pantalla: toca el cuadro, y tocar algo asi tiene que ser una
+     * decision de quien administra y no un efecto de haber mirado.
+     */
+    public function reconstruir(Torneo $torneo)
+    {
+        $hecho = $this->llaves->reconstruirDesdePartidos($torneo);
+
+        if ($hecho['vinculados'] === 0) {
+            return redirect()
+                ->route('torneos.llaves.index', $torneo)
+                ->with('status', 'No habia partidos de eliminatoria sueltos: el cuadro ya estaba completo.');
+        }
+
+        $aviso = $hecho['vinculados'] === 1
+            ? 'Se metio 1 partido al cuadro'
+            : "Se metieron {$hecho['vinculados']} partidos al cuadro";
+
+        if ($hecho['creadas'] > 0) {
+            $aviso .= $hecho['creadas'] === 1
+                ? ' y se creo 1 cruce nuevo'
+                : " y se crearon {$hecho['creadas']} cruces nuevos";
+        }
+
+        return redirect()
+            ->route('torneos.llaves.index', $torneo)
+            ->with('status', $aviso.'. Los cruces quedaron colgados de quien de verdad se enfrento.');
+    }
+
+    /** Partidos de eliminatoria del torneo que todavia no estan en el cuadro. */
+    private function sueltos(Torneo $torneo)
+    {
+        return Partido::where('torneo_id', $torneo->id)
+            ->eliminatorias()
+            ->whereNull('llave_id')
+            ->whereNotNull('equipo_local_id')
+            ->whereNotNull('equipo_visitante_id')
+            ->with(['equipoLocal', 'equipoVisitante'])
+            ->orderBy('fecha_hora')
+            ->get();
     }
 
     /**

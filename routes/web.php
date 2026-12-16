@@ -131,6 +131,7 @@ Route::middleware(['auth', \App\Http\Middleware\VerificarPermisos::class])->grou
     Route::get('torneos/{torneo}/llaves/proponer', [LlaveController::class, 'proponer'])->name('torneos.llaves.proponer');
     Route::post('torneos/{torneo}/llaves', [LlaveController::class, 'store'])->name('torneos.llaves.store');
     Route::delete('torneos/{torneo}/llaves', [LlaveController::class, 'destroy'])->name('torneos.llaves.destroy');
+    Route::post('torneos/{torneo}/llaves/reconstruir', [LlaveController::class, 'reconstruir'])->name('torneos.llaves.reconstruir');
 
     Route::get('posiciones', [PartidoController::class, 'posiciones'])->name('partidos.posiciones');
     Route::get('sanciones', [SancionController::class, 'index'])->name('sanciones.index');

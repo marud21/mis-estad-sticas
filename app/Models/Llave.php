@@ -26,6 +26,7 @@ class Llave extends Model
         'equipo_a_id',
         'equipo_b_id',
         'ida_y_vuelta',
+        'creada_por_partido',
         'ganador_va_a_id',
         'ganador_va_a_puesto',
         'perdedor_va_a_id',
@@ -35,6 +36,7 @@ class Llave extends Model
     protected $casts = [
         'orden' => 'integer',
         'ida_y_vuelta' => 'boolean',
+        'creada_por_partido' => 'boolean',
     ];
 
     public function torneo(): BelongsTo
